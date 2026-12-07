@@ -1,0 +1,48 @@
+spring:
+  application:
+    name: ai-ticket-triage-platform
+  autoconfigure:
+    # O modo padrão (mock + memória) roda sem banco. O profile "postgres" reativa o DataSource.
+    exclude:
+      - org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration
+      - org.springframework.boot.autoconfigure.jdbc.JdbcTemplateAutoConfiguration
+
+server:
+  port: ${PORT:8080}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  endpoint:
+    health:
+      show-details: when-authorized
+  metrics:
+    tags:
+      application: ai-ticket-triage-platform
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+
+triage:
+  storage: ${TRIAGE_STORAGE:memory}          # memory | postgres
+  confidence-threshold: ${TRIAGE_CONFIDENCE_THRESHOLD:0.62}
+  retrieval-top-k: ${TRIAGE_RETRIEVAL_TOP_K:4}
+  jobs:
+    queue-capacity: ${TRIAGE_JOBS_QUEUE_CAPACITY:200}
+    workers: ${TRIAGE_JOBS_WORKERS:2}
+    max-attempts: ${TRIAGE_JOBS_MAX_ATTEMPTS:3}
+  rate-limit:
+    capacity: ${TRIAGE_RATE_LIMIT_CAPACITY:30}
+    refill-per-second: ${TRIAGE_RATE_LIMIT_REFILL:5}
+  llm:
+    provider: ${TRIAGE_LLM_PROVIDER:mock}   # mock | openai | bedrock
+    openai:
+      api-key: ${OPENAI_API_KEY:}
+      model: ${OPENAI_MODEL:gpt-4o-mini}
+      base-url: ${OPENAI_BASE_URL:https://api.openai.com/v1}
+    bedrock:
+      region: ${AWS_REGION:us-east-1}
+      model-id: ${BEDROCK_MODEL_ID:anthropic.claude-3-haiku-20240307-v1:0}

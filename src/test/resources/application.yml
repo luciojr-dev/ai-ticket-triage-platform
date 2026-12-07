@@ -1,0 +1,19 @@
+spring:
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration
+      - org.springframework.boot.autoconfigure.jdbc.JdbcTemplateAutoConfiguration
+
+triage:
+  storage: memory
+  confidence-threshold: 0.62
+  retrieval-top-k: 4
+  jobs:
+    queue-capacity: 200
+    workers: 2
+    max-attempts: 3
+  rate-limit:
+    capacity: 30
+    refill-per-second: 5
+  llm:
+    provider: mock

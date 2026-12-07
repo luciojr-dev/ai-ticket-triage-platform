@@ -16,6 +16,6 @@ jobs:
           java-version: "21"
           cache: maven
       - name: Testes
-        run: ./mvnw -B test
+        run: sh ./mvnw -B test
       - name: Build do jar
-        run: ./mvnw -B -DskipTests package
+        run: sh ./mvnw -B -DskipTests package

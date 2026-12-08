@@ -32,5 +32,28 @@ class KnowledgeServiceTest {
         String paragraph = "a".repeat(500);
         var chunks = KnowledgeService.chunk(paragraph + "\n\n" + paragraph + "\n\n" + paragraph);
         assertThat(chunks).hasSizeGreaterThan(1);
+        assertThat(chunks).allMatch(chunk -> chunk.length() <= 800);
+    }
+
+    @Test
+    void chunkingSplitsSingleLongParagraph() {
+        String paragraph = "palavra ".repeat(250).trim();
+        var chunks = KnowledgeService.chunk(paragraph);
+        assertThat(chunks).hasSizeGreaterThan(1);
+        assertThat(chunks).allMatch(chunk -> chunk.length() <= 800);
+    }
+
+    @Test
+    void reingestionRemovesStaleChunks() {
+        String longContent = "senha login acesso ".repeat(120);
+        service.ingest(new KnowledgeDocument("kb-editavel", "Acesso", longContent,
+                "teste", Category.ACCESS));
+        long before = service.count();
+
+        service.ingest(new KnowledgeDocument("kb-editavel", "Acesso",
+                "Para redefinir a senha, use a tela de login.", "teste", Category.ACCESS));
+
+        assertThat(before).isGreaterThan(1);
+        assertThat(service.count()).isEqualTo(1);
     }
 }

@@ -8,11 +8,11 @@ Provider determinístico baseado em regras de palavras-chave, com resposta monta
 
 ## openai
 
-Adaptador executável via Chat Completions (`temperature=0`, `response_format=json_object`), com o mesmo contrato de saída do mock: categoria, prioridade, confiança, resposta sugerida com citações e justificativa.
+Adaptador executável via Chat Completions (`temperature=0`, `response_format=json_object`, limite de tokens de saída), com o mesmo contrato de saída do mock: categoria, prioridade, confiança, resposta sugerida com citações e justificativa. Assunto, chamado e trechos são delimitados como dados não confiáveis no prompt; depois da chamada, o backend verifica se as citações pertencem aos trechos recuperados.
 
 ```bash
 TRIAGE_LLM_PROVIDER=openai \
-OPENAI_API_KEY=... \
+OPENAI_API_KEY=<defina-no-ambiente> \
 OPENAI_MODEL=gpt-4o-mini \
 ./mvnw spring-boot:run
 ```

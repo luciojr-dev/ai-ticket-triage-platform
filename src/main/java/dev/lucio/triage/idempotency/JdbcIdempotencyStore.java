@@ -19,16 +19,22 @@ public class JdbcIdempotencyStore implements IdempotencyStore {
 
     @Override
     public Optional<String> findResponse(String key) {
-        List<String> result = jdbcTemplate.query(
-                "SELECT response_json FROM idempotency_keys WHERE key = ?",
-                (rs, rowNum) -> rs.getString(1), key);
+        List<String> result = jdbcTemplate.query("""
+                SELECT response_json FROM idempotency_keys
+                WHERE key = ? AND created_at >= now() - interval '24 hours'
+                """, (rs, rowNum) -> rs.getString(1), key);
         return result.stream().findFirst();
     }
 
     @Override
     public void saveResponse(String key, String responseJson) {
-        jdbcTemplate.update(
-                "INSERT INTO idempotency_keys (key, response_json) VALUES (?, ?) ON CONFLICT (key) DO NOTHING",
-                key, responseJson);
+        jdbcTemplate.update("""
+                INSERT INTO idempotency_keys (key, response_json, created_at)
+                VALUES (?, ?, now())
+                ON CONFLICT (key) DO UPDATE
+                    SET response_json = EXCLUDED.response_json,
+                        created_at = EXCLUDED.created_at
+                    WHERE idempotency_keys.created_at < now() - interval '24 hours'
+                """, key, responseJson);
     }
 }

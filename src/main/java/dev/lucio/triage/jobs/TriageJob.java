@@ -1,5 +1,7 @@
 package dev.lucio.triage.jobs;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+
 import java.time.Instant;
 
 public class TriageJob {
@@ -39,15 +41,17 @@ public class TriageJob {
     }
 
     void markFailed(String error, boolean deadLetter) {
-        lastError = error;
+        lastError = error == null ? "Falha sem detalhe"
+                : error.substring(0, Math.min(error.length(), 500));
         status = deadLetter ? Status.DLQ : Status.QUEUED;
         updatedAt = Instant.now();
     }
 
     public String getId() { return id; }
-    public String getSubject() { return subject; }
-    public String getBody() { return body; }
-    public String getRequesterEmail() { return requesterEmail; }
+    // Conteúdo operacional interno: não serializar na API/DLQ.
+    @JsonIgnore public String getSubject() { return subject; }
+    @JsonIgnore public String getBody() { return body; }
+    @JsonIgnore public String getRequesterEmail() { return requesterEmail; }
     public Status getStatus() { return status; }
     public int getAttempts() { return attempts; }
     public String getTicketId() { return ticketId; }

@@ -16,25 +16,29 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class TriageServiceTest {
 
     private TriageService service;
+    private KnowledgeService knowledge;
+    private TriageProperties properties;
 
     @BeforeEach
     void setUp() {
-        KnowledgeService knowledge = new KnowledgeService(
+        knowledge = new KnowledgeService(
                 new InMemoryKnowledgeRepository(), new HashingEmbeddingProvider());
         knowledge.ingest(new KnowledgeDocument("kb-senha", "Redefinição de senha",
                 "Para redefinir a senha, acesse a tela de login e clique em esqueci minha senha. "
                         + "O link expira em 30 minutos.",
                 "teste", Category.ACCESS));
-        TriageProperties properties = new TriageProperties("memory", 0.62, 4,
+        properties = new TriageProperties("memory", 0.62, 4,
                 new TriageProperties.Llm("mock",
                         new TriageProperties.OpenAi("", "gpt-4o-mini", "https://api.openai.com/v1"),
                         new TriageProperties.Bedrock("us-east-1", "model")),
                 new TriageProperties.Jobs(200, 2, 3),
-                new TriageProperties.RateLimit(30, 5));
+                new TriageProperties.RateLimit(30, 5),
+                new TriageProperties.Security(false, "", ""));
         service = new TriageService(new GuardrailService(), knowledge, new MockLlmProvider(),
                 new InMemoryTicketRepository(), properties, new SimpleMeterRegistry(),
                 new dev.lucio.triage.idempotency.InMemoryIdempotencyStore(),
@@ -70,10 +74,55 @@ class TriageServiceTest {
     }
 
     @Test
-    void humanReviewApprovesTicket() {
+    void humanReviewApprovesTicketWithAuditTrail() {
         TriageResult result = service.triage("Sistema fora do ar", "Urgente, fora do ar.", null);
-        var ticket = service.review(result.ticketId(), "APPROVE", "Resposta final do atendente.");
+        var ticket = service.review(result.ticketId(), "APPROVE", "Resposta final do atendente.",
+                "ana.suporte", "Validado com a operação.");
         assertThat(ticket.getStatus()).isEqualTo(TicketStatus.APPROVED);
         assertThat(ticket.getSuggestedResponse()).isEqualTo("Resposta final do atendente.");
+        assertThat(ticket.getReviewedBy()).isEqualTo("ana.suporte");
+        assertThat(ticket.getReviewNotes()).isEqualTo("Validado com a operação.");
+        assertThat(ticket.getReviewedAt()).isNotNull();
+        assertThatThrownBy(() -> service.review(result.ticketId(), "REJECT", null,
+                "ana.suporte", null))
+                .isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void subjectPiiIsMaskedBeforePersistence() {
+        TriageResult result = service.triage("Senha do CPF 123.456.789-00",
+                "Não consigo entrar, como redefino a senha?", null);
+        assertThat(service.getTicket(result.ticketId()).getSubject()).contains("[CPF]");
+        assertThat(service.getTicket(result.ticketId()).getSubject()).doesNotContain("123.456.789-00");
+    }
+
+    @Test
+    void responseWithoutVerifiedCitationRequiresHumanReview() {
+        var uncitedProvider = new dev.lucio.triage.ai.LlmProvider() {
+            @Override
+            public String name() {
+                return "uncited-test";
+            }
+
+            @Override
+            public LlmClassification classify(String subject, String body,
+                                              java.util.List<dev.lucio.triage.knowledge.RetrievedChunk> context) {
+                return new LlmClassification(Category.ACCESS, Priority.LOW, 0.99,
+                        "Resposta sem fonte verificável.", "teste");
+            }
+        };
+        TriageService uncitedService = new TriageService(new GuardrailService(), knowledge,
+                uncitedProvider, new InMemoryTicketRepository(), properties,
+                new SimpleMeterRegistry(),
+                new dev.lucio.triage.idempotency.InMemoryIdempotencyStore(),
+                new com.fasterxml.jackson.databind.ObjectMapper());
+
+        TriageResult result = uncitedService.triage("Esqueci minha senha",
+                "Como redefino a senha?", null);
+
+        assertThat(result.citations()).isEmpty();
+        assertThat(result.guardrailFlags()).contains("CITATION_MISSING");
+        assertThat(result.needsHumanReview()).isTrue();
+        assertThat(result.confidence()).isLessThanOrEqualTo(0.45);
     }
 }

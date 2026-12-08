@@ -33,7 +33,7 @@ public class BedrockLlmProvider implements LlmProvider {
 
     @Override
     public LlmClassification classify(String subject, String sanitizedBody, List<RetrievedChunk> context) {
-        throw new IllegalStateException(
+        throw new ProviderUnavailableException(
                 "Provider Bedrock é um ponto de extensão documentado em docs/providers.md "
                         + "(region=" + properties.llm().bedrock().region()
                         + ", modelId=" + properties.llm().bedrock().modelId()

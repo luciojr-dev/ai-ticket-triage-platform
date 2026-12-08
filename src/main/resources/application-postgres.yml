@@ -4,7 +4,7 @@ spring:
   datasource:
     url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/triage}
     username: ${SPRING_DATASOURCE_USERNAME:triage}
-    password: ${SPRING_DATASOURCE_PASSWORD:triage}
+    password: ${SPRING_DATASOURCE_PASSWORD:}
   sql:
     init:
       mode: always

@@ -1,34 +1,38 @@
-# Plano de escala e trade-offs
+# Escala, limites e trade-offs
 
-Este documento separa o que está **implementado e testável** neste repositório do que é **evolução de produção**. Nada aqui é alegação de operação real.
+Este documento separa o que está implementado do que é evolução futura. Nada aqui alega operação real, clientes ou resultados de produção.
 
-## Implementado hoje
+## Implementado
 
 | Capacidade | Como | Limite conhecido |
 |---|---|---|
-| Processamento assíncrono | Fila em memória com workers, backpressure (capacidade limitada → 503), retry com backoff exponencial e DLQ | Não sobrevive a restart; single-instance |
-| Idempotência | Header `Idempotency-Key` com resposta armazenada (memória ou PostgreSQL) | Sem TTL/expiração das chaves |
-| Rate limiting | Token bucket por IP nos endpoints de triagem (429 + `Retry-After`) | Por instância; sem identidade de cliente |
-| Cache de retrieval | Cache em memória por consulta, invalidado na ingestão | Sem TTL; por instância |
-| Observabilidade | Actuator/Prometheus, métricas de triagem/jobs/DLQ, logs estruturados com `requestId` | Sem tracing distribuído |
-| Segurança de entrada | Validação, limites de tamanho, máscara de PII, detecção de prompt injection, headers de segurança | Sem autenticação/autorização |
-| RAG | Busca híbrida em memória ou pgvector (HNSW), citações obrigatórias na resposta | Embeddings locais aproximados |
-| Evals | Dataset rotulado, acurácia, precisão/recall de escalonamento, cobertura de citações | Dataset pequeno e sintético |
+| Autenticação | API keys de operador/admin, comparação em tempo constante, fail-fast quando exigidas | Sem usuários, tenants ou OAuth2/OIDC |
+| Auditoria de revisão | Revisor, notas, timestamp e bloqueio de estado terminal | Sem histórico completo de eventos |
+| Processamento assíncrono | Fila em memória, backpressure, retry e DLQ | Não sobrevive a restart; single-instance |
+| Idempotência | Chave hasheada, TTL de 24h, lock por faixa na instância | Sem claim distribuído |
+| Rate limiting | Token bucket por IP nas rotas `/api/v1`, memória limitada | Por instância; IP não é identidade |
+| Cache de retrieval | Chave hasheada, limite de entradas, invalidação na ingestão | Sem TTL; por instância |
+| RAG | Híbrido em memória ou pgvector + full-text; reranking por diversidade | Embeddings locais por hashing; sem cross-encoder |
+| Grounding | Citações verificadas contra trechos recuperados | Não prova que cada afirmação é semanticamente sustentada |
+| Observabilidade | Actuator/Prometheus, logs com requestId, métricas de provider/citação/jobs | Sem tracing distribuído |
+| Evals | 12 casos sintéticos, escalonamento, citações, retrieval | Pequeno, sintético e sem recall@k rotulado por documento |
 
-## Evolução para produção (desenho, não implementado)
+## Evolução para cliente final
 
-1. **Fila gerenciada**: trocar a fila em memória por SQS (visibility timeout, DLQ nativa, redrive) ou Kafka (particionamento por tenant, replay). Workers stateless escalam horizontalmente; a interface `TriageJobProcessor` permanece.
-2. **Idempotência distribuída**: tabela com TTL e unicidade por `(tenant, key)`, ou Redis com `SET NX` + expiração.
-3. **Rate limiting distribuído**: Redis (sliding window) ou API Gateway/WAF por API key/tenant, com cotas por plano.
-4. **Cache compartilhado**: Redis para retrieval/embeddings com TTL e invalidação por versão da base.
-5. **Embeddings reais + reranking**: provider de embeddings (OpenAI/Bedrock Titan), busca híbrida vetor + full-text no pgvector e reranker; medir recall@k/MRR no eval.
-6. **Segurança**: OAuth2/JWT, autorização por tenant, auditoria de revisões humanas, criptografia em repouso e política de retenção de PII.
-7. **Observabilidade completa**: OpenTelemetry (traces da triagem ponta a ponta), dashboards de qualidade (taxa de aprovação humana, confiança média, drift) e alertas de DLQ/latência/custo por provider.
-8. **Resiliência do provider**: timeout, circuit breaker e fallback entre providers (ex.: Bedrock → OpenAI → fila de revisão humana), com orçamento de custo por tenant.
+1. **Identidade e tenancy**: OAuth2/OIDC, RBAC por usuário, isolamento por tenant e autorização por recurso.
+2. **Fila durável**: SQS/Kafka ou tabela transacional com outbox, visibility timeout, redrive e workers stateless.
+3. **Idempotência distribuída**: claim atômico por `(tenant, key)` com TTL e estado de processamento.
+4. **Rate limit distribuído**: Redis/API Gateway/WAF por tenant, usuário e plano.
+5. **RAG real**: embeddings semânticos versionados, chunking com metadados, busca híbrida, reranker e eval de retrieval com documentos esperados.
+6. **Qualidade de IA**: dataset maior e versionado, revisão de respostas, calibração de confiança, testes de regressão por modelo/prompt e orçamento de custo.
+7. **Privacidade**: retenção e expurgo, criptografia, minimização do e-mail do solicitante, trilha de auditoria imutável e processo de exclusão.
+8. **Operação**: OpenTelemetry, dashboards, alertas, backup/restore testado, migrações versionadas e estratégia de deploy/rollback.
+9. **Resiliência do provider**: circuit breaker, fallback controlado e fila de revisão quando o modelo estiver indisponível.
 
-## Trade-offs assumidos
+## Trade-offs
 
-- **Monólito modular** em vez de microsserviços: fronteiras claras por pacote (`ai`, `knowledge`, `jobs`, `guardrails`) sem custo operacional prematuro; extração futura segue essas fronteiras.
-- **Mock determinístico como padrão**: reprodutibilidade e custo zero para desenvolvimento/evals, ao preço de não medir qualidade real de LLM localmente.
-- **Confiança calibrada por regra** em vez de modelo de calibração: simples, explicável e ajustável pelo eval; evolui para calibração estatística com dados rotulados reais.
-- **Human-in-the-loop conservador**: mais revisões humanas em troca de menos respostas automáticas erradas — a métrica de precisão/recall do escalonamento existe para equilibrar isso com dados.
+- **Monólito modular** em vez de microsserviços: fronteiras por pacote sem custo operacional prematuro.
+- **Mock como padrão**: reprodutibilidade e custo zero, sem medir qualidade real de LLM.
+- **Confiança por regra**: explicável e ajustável, mas não é probabilidade calibrada.
+- **Human-in-the-loop conservador**: mais revisão humana em troca de menos respostas automáticas inseguras.
+- **API key antes de OAuth2**: proteção proporcional para serviço interno; insuficiente para SaaS multiusuário.

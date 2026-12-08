@@ -13,6 +13,9 @@ CREATE TABLE IF NOT EXISTS knowledge_documents (
 CREATE INDEX IF NOT EXISTS idx_knowledge_embedding
     ON knowledge_documents USING hnsw (embedding vector_cosine_ops);
 
+CREATE INDEX IF NOT EXISTS idx_knowledge_full_text
+    ON knowledge_documents USING gin (to_tsvector('portuguese', title || ' ' || content));
+
 CREATE TABLE IF NOT EXISTS idempotency_keys (
     key           TEXT PRIMARY KEY,
     response_json TEXT NOT NULL,
@@ -33,5 +36,15 @@ CREATE TABLE IF NOT EXISTS tickets (
     guardrail_flags    TEXT NOT NULL,
     needs_human_review BOOLEAN NOT NULL,
     created_at         TIMESTAMPTZ NOT NULL,
-    updated_at         TIMESTAMPTZ NOT NULL
+    updated_at         TIMESTAMPTZ NOT NULL,
+    reviewed_by        TEXT,
+    review_notes       TEXT,
+    reviewed_at        TIMESTAMPTZ
 );
+
+-- Migração idempotente para bancos criados por versões anteriores do demo.
+ALTER TABLE tickets ADD COLUMN IF NOT EXISTS reviewed_by TEXT;
+ALTER TABLE tickets ADD COLUMN IF NOT EXISTS review_notes TEXT;
+ALTER TABLE tickets ADD COLUMN IF NOT EXISTS reviewed_at TIMESTAMPTZ;
+CREATE INDEX IF NOT EXISTS idx_tickets_status_created
+    ON tickets (status, created_at DESC);

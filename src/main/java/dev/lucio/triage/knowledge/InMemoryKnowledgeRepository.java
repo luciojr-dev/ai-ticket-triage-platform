@@ -30,6 +30,11 @@ public class InMemoryKnowledgeRepository implements KnowledgeRepository {
     }
 
     @Override
+    public void deleteDocument(String documentId) {
+        entries.keySet().removeIf(id -> id.equals(documentId) || id.startsWith(documentId + "#"));
+    }
+
+    @Override
     public List<RetrievedChunk> search(float[] queryEmbedding, String queryText, int topK) {
         Set<String> queryTokens = Set.copyOf(HashingEmbeddingProvider.tokenize(queryText));
         return entries.values().stream()

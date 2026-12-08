@@ -27,19 +27,25 @@ public class JdbcTicketRepository implements TicketRepository {
         jdbcTemplate.update("""
                 INSERT INTO tickets (id, subject, body, requester_email, category, priority, status,
                                      confidence, suggested_response, citations, guardrail_flags,
-                                     needs_human_review, created_at, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                     needs_human_review, created_at, updated_at,
+                                     reviewed_by, review_notes, reviewed_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT (id) DO UPDATE SET
                     status = EXCLUDED.status,
                     suggested_response = EXCLUDED.suggested_response,
-                    updated_at = EXCLUDED.updated_at
+                    updated_at = EXCLUDED.updated_at,
+                    reviewed_by = EXCLUDED.reviewed_by,
+                    review_notes = EXCLUDED.review_notes,
+                    reviewed_at = EXCLUDED.reviewed_at
                 """,
                 ticket.getId(), ticket.getSubject(), ticket.getBody(), ticket.getRequesterEmail(),
                 ticket.getCategory().name(), ticket.getPriority().name(), ticket.getStatus().name(),
                 ticket.getConfidence(), ticket.getSuggestedResponse(),
                 String.join(",", ticket.getCitations()), String.join(",", ticket.getGuardrailFlags()),
                 ticket.isNeedsHumanReview(),
-                Timestamp.from(ticket.getCreatedAt()), Timestamp.from(ticket.getUpdatedAt()));
+                Timestamp.from(ticket.getCreatedAt()), Timestamp.from(ticket.getUpdatedAt()),
+                ticket.getReviewedBy(), ticket.getReviewNotes(),
+                ticket.getReviewedAt() == null ? null : Timestamp.from(ticket.getReviewedAt()));
         return ticket;
     }
 
@@ -61,7 +67,11 @@ public class JdbcTicketRepository implements TicketRepository {
                         split(rs.getString("guardrail_flags")),
                         rs.getBoolean("needs_human_review"),
                         rs.getTimestamp("created_at").toInstant(),
-                        rs.getTimestamp("updated_at").toInstant()),
+                        rs.getTimestamp("updated_at").toInstant(),
+                        rs.getString("reviewed_by"),
+                        rs.getString("review_notes"),
+                        rs.getTimestamp("reviewed_at") == null
+                                ? null : rs.getTimestamp("reviewed_at").toInstant()),
                 id);
         return result.stream().findFirst();
     }

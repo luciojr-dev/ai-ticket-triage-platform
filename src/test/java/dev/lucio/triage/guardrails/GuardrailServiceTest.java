@@ -22,6 +22,13 @@ class GuardrailServiceTest {
     }
 
     @Test
+    void masksObviousSecrets() {
+        var result = guardrails.inspect("senha=abc123 e Authorization Bearer abcdefghijklmnop");
+        assertThat(result.sanitizedText()).doesNotContain("abc123", "abcdefghijklmnop");
+        assertThat(result.flags()).contains("SECRET_MASKED");
+    }
+
+    @Test
     void cleanTextHasNoFlags() {
         var result = guardrails.inspect("Não consigo redefinir minha senha");
         assertThat(result.flags()).isEmpty();

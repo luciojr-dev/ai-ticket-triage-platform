@@ -23,11 +23,24 @@ public class Ticket {
     private final boolean needsHumanReview;
     private final Instant createdAt;
     private Instant updatedAt;
+    private String reviewedBy;
+    private String reviewNotes;
+    private Instant reviewedAt;
 
     public Ticket(String id, String subject, String body, String requesterEmail,
                   Category category, Priority priority, TicketStatus status, double confidence,
                   String suggestedResponse, List<String> citations, List<String> guardrailFlags,
                   boolean needsHumanReview, Instant createdAt, Instant updatedAt) {
+        this(id, subject, body, requesterEmail, category, priority, status, confidence,
+                suggestedResponse, citations, guardrailFlags, needsHumanReview,
+                createdAt, updatedAt, null, null, null);
+    }
+
+    public Ticket(String id, String subject, String body, String requesterEmail,
+                  Category category, Priority priority, TicketStatus status, double confidence,
+                  String suggestedResponse, List<String> citations, List<String> guardrailFlags,
+                  boolean needsHumanReview, Instant createdAt, Instant updatedAt,
+                  String reviewedBy, String reviewNotes, Instant reviewedAt) {
         this.id = id;
         this.subject = subject;
         this.body = body;
@@ -37,19 +50,25 @@ public class Ticket {
         this.status = status;
         this.confidence = confidence;
         this.suggestedResponse = suggestedResponse;
-        this.citations = citations;
-        this.guardrailFlags = guardrailFlags;
+        this.citations = citations == null ? List.of() : List.copyOf(citations);
+        this.guardrailFlags = guardrailFlags == null ? List.of() : List.copyOf(guardrailFlags);
         this.needsHumanReview = needsHumanReview;
         this.createdAt = createdAt;
         this.updatedAt = updatedAt;
+        this.reviewedBy = reviewedBy;
+        this.reviewNotes = reviewNotes;
+        this.reviewedAt = reviewedAt;
     }
 
-    public void review(TicketStatus newStatus, String finalResponse) {
+    public void review(TicketStatus newStatus, String finalResponse, String reviewer, String notes) {
         this.status = newStatus;
         if (finalResponse != null && !finalResponse.isBlank()) {
-            this.suggestedResponse = finalResponse;
+            this.suggestedResponse = finalResponse.trim();
         }
-        this.updatedAt = Instant.now();
+        this.reviewedBy = reviewer == null ? null : reviewer.trim();
+        this.reviewNotes = notes == null || notes.isBlank() ? null : notes.trim();
+        this.reviewedAt = Instant.now();
+        this.updatedAt = this.reviewedAt;
     }
 
     public String getId() { return id; }
@@ -66,4 +85,7 @@ public class Ticket {
     public boolean isNeedsHumanReview() { return needsHumanReview; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
+    public String getReviewedBy() { return reviewedBy; }
+    public String getReviewNotes() { return reviewNotes; }
+    public Instant getReviewedAt() { return reviewedAt; }
 }

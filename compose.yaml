@@ -4,9 +4,9 @@ services:
     environment:
       POSTGRES_DB: triage
       POSTGRES_USER: triage
-      POSTGRES_PASSWORD: triage
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD no ambiente}
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -24,11 +24,14 @@ services:
       SPRING_PROFILES_ACTIVE: postgres
       SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/triage
       SPRING_DATASOURCE_USERNAME: triage
-      SPRING_DATASOURCE_PASSWORD: triage
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD no ambiente}
+      TRIAGE_REQUIRE_API_KEY: ${TRIAGE_REQUIRE_API_KEY:-true}
+      TRIAGE_OPERATOR_API_KEY: ${TRIAGE_OPERATOR_API_KEY:-}
+      TRIAGE_ADMIN_API_KEY: ${TRIAGE_ADMIN_API_KEY:-}
       TRIAGE_LLM_PROVIDER: ${TRIAGE_LLM_PROVIDER:-mock}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
 
 volumes:
   pgdata:

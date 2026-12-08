@@ -1,6 +1,8 @@
 package dev.lucio.triage.common;
 
+import dev.lucio.triage.ai.ProviderUnavailableException;
 import dev.lucio.triage.jobs.InMemoryTriageJobQueue;
+import jakarta.validation.ConstraintViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -20,6 +22,20 @@ public class ApiExceptionHandler {
                 .collect(Collectors.joining("; "));
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, detail);
         problem.setTitle("Requisição inválida");
+        return problem;
+    }
+
+    @ExceptionHandler({IllegalArgumentException.class, ConstraintViolationException.class})
+    ProblemDetail badRequest(RuntimeException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());
+        problem.setTitle("Requisição inválida");
+        return problem;
+    }
+
+    @ExceptionHandler(ProviderUnavailableException.class)
+    ProblemDetail providerUnavailable(ProviderUnavailableException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_GATEWAY, ex.getMessage());
+        problem.setTitle("Provider de IA indisponível");
         return problem;
     }
 

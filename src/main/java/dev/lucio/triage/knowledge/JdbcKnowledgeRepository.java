@@ -10,8 +10,8 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 /**
- * Busca vetorial em PostgreSQL + pgvector (distância de cosseno com índice HNSW).
- * Ativado com o profile "postgres" / TRIAGE_STORAGE=postgres.
+ * Busca híbrida em PostgreSQL: pgvector (cosseno/HNSW) + full-text em
+ * português. Ativado com o profile "postgres" / TRIAGE_STORAGE=postgres.
  */
 @Repository
 @ConditionalOnProperty(name = "triage.storage", havingValue = "postgres")
@@ -40,13 +40,32 @@ public class JdbcKnowledgeRepository implements KnowledgeRepository {
     }
 
     @Override
+    public void deleteDocument(String documentId) {
+        String escaped = documentId.replace("\\", "\\\\")
+                .replace("%", "\\%")
+                .replace("_", "\\_");
+        jdbcTemplate.update(
+                "DELETE FROM knowledge_documents WHERE id = ? OR id LIKE ? ESCAPE '\\'",
+                documentId, escaped + "#%");
+    }
+
+    @Override
     public List<RetrievedChunk> search(float[] queryEmbedding, String queryText, int topK) {
         String vector = toVectorLiteral(queryEmbedding);
         return jdbcTemplate.query("""
+                WITH scored AS (
+                    SELECT id, title, content, source, category,
+                           GREATEST(0, 1 - (embedding <=> ?::vector)) AS vector_score,
+                           LEAST(1, ts_rank_cd(
+                               to_tsvector('portuguese', title || ' ' || content),
+                               plainto_tsquery('portuguese', ?)) * 4) AS lexical_score
+                    FROM knowledge_documents
+                )
                 SELECT id, title, content, source, category,
-                       1 - (embedding <=> ?::vector) AS score
-                FROM knowledge_documents
-                ORDER BY embedding <=> ?::vector
+                       (0.65 * vector_score + 0.35 * lexical_score) AS score
+                FROM scored
+                WHERE (0.65 * vector_score + 0.35 * lexical_score) > 0.05
+                ORDER BY score DESC
                 LIMIT ?
                 """,
                 (rs, rowNum) -> new RetrievedChunk(
@@ -56,7 +75,7 @@ public class JdbcKnowledgeRepository implements KnowledgeRepository {
                         rs.getString("source"),
                         Category.valueOf(rs.getString("category")),
                         rs.getDouble("score")),
-                vector, vector, topK);
+                vector, queryText, topK);
     }
 
     @Override

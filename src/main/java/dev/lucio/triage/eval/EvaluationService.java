@@ -27,12 +27,13 @@ public class EvaluationService {
     public record CaseResult(String subject, Category expectedCategory, Category predictedCategory,
                              Priority expectedPriority, Priority predictedPriority,
                              boolean expectedHumanReview, boolean predictedHumanReview,
-                             double confidence, boolean hasCitations) {
+                             double confidence, boolean hasCitations, double topRetrievalScore) {
     }
 
     public record EvaluationReport(int totalCases, double categoryAccuracy, double priorityAccuracy,
                                    double escalationPrecision, double escalationRecall,
                                    double citationCoverage, double averageConfidence,
+                                   double humanReviewRate, double averageTopRetrievalScore,
                                    List<CaseResult> cases) {
     }
 
@@ -48,10 +49,12 @@ public class EvaluationService {
         List<EvalCase> cases = loadDataset();
         List<CaseResult> results = cases.stream().map(evalCase -> {
             TriageResult result = triageService.triage(evalCase.subject(), evalCase.body(), null, false);
+            double topScore = result.retrievedChunks().isEmpty()
+                    ? 0 : result.retrievedChunks().get(0).score();
             return new CaseResult(evalCase.subject(), evalCase.expectedCategory(), result.category(),
                     evalCase.expectedPriority(), result.priority(),
                     evalCase.expectedHumanReview(), result.needsHumanReview(),
-                    result.confidence(), !result.citations().isEmpty());
+                    result.confidence(), !result.citations().isEmpty(), round(topScore));
         }).toList();
 
         int total = results.size();
@@ -69,9 +72,13 @@ public class EvaluationService {
         double recall = ratio(truePositives, truePositives + falseNegatives);
         double citationCoverage = ratio(results.stream().filter(CaseResult::hasCitations).count(), total);
         double averageConfidence = results.stream().mapToDouble(CaseResult::confidence).average().orElse(0);
+        double humanReviewRate = ratio(results.stream().filter(CaseResult::predictedHumanReview).count(), total);
+        double averageTopRetrievalScore = results.stream()
+                .mapToDouble(CaseResult::topRetrievalScore).average().orElse(0);
 
         return new EvaluationReport(total, round(categoryAccuracy), round(priorityAccuracy),
-                round(precision), round(recall), round(citationCoverage), round(averageConfidence), results);
+                round(precision), round(recall), round(citationCoverage), round(averageConfidence),
+                round(humanReviewRate), round(averageTopRetrievalScore), results);
     }
 
     private List<EvalCase> loadDataset() {

@@ -37,6 +37,11 @@ triage:
   rate-limit:
     capacity: ${TRIAGE_RATE_LIMIT_CAPACITY:30}
     refill-per-second: ${TRIAGE_RATE_LIMIT_REFILL:5}
+  security:
+    # Fora de demonstração local: true + chaves via ambiente/secret manager.
+    require-api-key: ${TRIAGE_REQUIRE_API_KEY:false}
+    operator-api-key: ${TRIAGE_OPERATOR_API_KEY:}
+    admin-api-key: ${TRIAGE_ADMIN_API_KEY:}
   llm:
     provider: ${TRIAGE_LLM_PROVIDER:mock}   # mock | openai | bedrock
     openai:

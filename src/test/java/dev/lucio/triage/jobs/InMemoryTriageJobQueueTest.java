@@ -22,7 +22,8 @@ class InMemoryTriageJobQueueTest {
                         new TriageProperties.OpenAi("", "gpt-4o-mini", "https://api.openai.com/v1"),
                         new TriageProperties.Bedrock("us-east-1", "model")),
                 new TriageProperties.Jobs(capacity, 1, maxAttempts),
-                new TriageProperties.RateLimit(30, 5));
+                new TriageProperties.RateLimit(30, 5),
+                new TriageProperties.Security(false, "", ""));
     }
 
     private TriageResult okResult() {

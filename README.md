@@ -1,111 +1,226 @@
 # AI Ticket Triage Platform
 
-Plataforma de **triagem inteligente de chamados** com RAG, classificação, sugestão de resposta com citações, guardrails, human-in-the-loop e avaliação offline (evals).
+Backend de triagem inteligente de chamados com RAG, guardrails, citações verificadas, revisão humana, processamento assíncrono e avaliação offline.
 
-> **Projeto de portfólio** de Lucio Junior (Software Engineer — Java/Spring Boot, APIs, AWS e IA aplicada). Foco em **engenharia de software e IA em produção**: arquitetura assíncrona, idempotência, resiliência, observabilidade e avaliação. Usa **dados sintéticos de exemplo**; não é um sistema em produção, não tem clientes e nenhuma métrica aqui é resultado real de operação.
+> **Projeto de portfólio com dados sintéticos.** Não há clientes, operação real ou métricas de produção neste repositório. O objetivo é demonstrar, de forma executável e honesta, como estruturar IA aplicada com controles de segurança, qualidade e operação.
 
-## O problema
+![Visão geral da console demonstrativa: fila de tickets sintéticos, KPIs e resumo da decisão](docs/images/01-visao-geral.png)
 
-Times de suporte gastam tempo classificando chamados repetitivos (senha, fatura, erro conhecido, "como faço X?") e procurando a resposta certa na base de conhecimento. Automatizar sem controle é arriscado: o modelo pode inventar resposta, vazar dado pessoal ou escalar errado.
+*Console demonstrativa (frontend estático em `frontend/`): fila de tickets sintéticos e resumo da decisão. É uma simulação interativa no navegador que espelha as regras do backend — não está conectada à API.*
 
-Este projeto mostra um pipeline defensável para esse problema:
+## Frontend demonstrativo
 
-1. **Guardrails de entrada** — mascara PII (CPF, e-mail, telefone) antes de qualquer chamada ao LLM e sinaliza tentativa de prompt injection.
-2. **RAG com citações** — recupera trechos da base de conhecimento (busca híbrida em memória ou pgvector) e a resposta sugerida cita os documentos usados.
-3. **Classificação estruturada** — categoria, prioridade e confiança, via provider de LLM abstraído.
-4. **Human-in-the-loop** — baixa confiança, prioridade alta/crítica, ausência de contexto ou injection ⇒ revisão humana obrigatória (`PENDING_REVIEW`), com endpoints de aprovar/rejeitar/escalar.
-5. **Evals** — dataset sintético rotulado mede acurácia de categoria/prioridade, precisão/recall do escalonamento e cobertura de citações, para detectar regressão ao trocar modelo/provider.
+A pasta [`frontend/`](frontend/) contém uma console estática (HTML/CSS/JS, sem dependências e sem chaves de API) para revisar visualmente o produto: fila de tickets, detalhe da triagem com RAG/citações, revisão humana, operação/DLQ, base de conhecimento, evals, arquitetura e guia de uso.
 
-## Arquitetura
+Para abrir localmente:
+
+```bash
+python3 -m http.server 5173 --directory frontend
+# depois abra http://localhost:5173
+```
+
+Também é possível abrir `frontend/index.html` diretamente no navegador. Por ser estática, a pasta pode ser publicada futuramente em hospedagem de arquivos estáticos (por exemplo, Vercel), mas **nada está publicado a partir deste repositório neste momento**.
+
+> **Demonstração simulada ≠ backend real.** A console usa dados sintéticos e reproduz no navegador o comportamento esperado (classificação, guardrails, citações, revisão, retries/DLQ e evals). Ela não chama a API Java, não persiste dados e não exibe telemetria ao vivo. O backend real é a API Spring Boot descrita abaixo, executável localmente com provider mock ou OpenAI opcional.
+
+O roteiro de revisão está no [guia de uso](docs/user-guide.md).
+
+## Problema
+
+Equipes de suporte gastam tempo classificando chamados repetitivos e procurando respostas na base de conhecimento. Automatizar sem controle cria riscos: resposta inventada, exposição de dados pessoais, escalonamento incorreto e ausência de trilha de decisão.
+
+Esta plataforma organiza o fluxo em etapas verificáveis:
+
+1. autenticação por papel e rate limiting;
+2. mascaramento de PII/segredos e detecção de prompt injection;
+3. recuperação híbrida de trechos relevantes;
+4. classificação e sugestão de resposta por provider de LLM;
+5. verificação das citações contra os trechos recuperados;
+6. revisão humana quando confiança, prioridade ou grounding exigem;
+7. métricas, logs correlacionados e evals de regressão.
+
+## Para quem é
+
+- Times de suporte que querem priorizar chamados e sugerir respostas com fonte.
+- Operações que precisam manter humano no circuito em casos críticos ou incertos.
+- Engenheiros avaliando RAG, guardrails, idempotência, filas e observabilidade em um monólito modular Java.
+
+Não é um help desk completo: não inclui canais de atendimento, SLA contratual, multi-tenancy, faturamento ou identidade de usuários finais.
+
+## Fluxo de uso
 
 ```mermaid
 flowchart LR
-    A[Cliente / help desk / API] -->|POST /api/v1/tickets/triage| B[Guardrails<br/>PII + injection]
-    B --> C[RAG<br/>busca híbrida ou pgvector]
-    C --> D[LlmProvider<br/>mock | OpenAI | Bedrock]
-    D --> E[Confiança calibrada]
-    E -->|alta confiança| F[AUTO_SUGGESTED]
-    E -->|baixa confiança / crítico| G[PENDING_REVIEW<br/>human-in-the-loop]
-    H[(PostgreSQL + pgvector<br/>profile postgres)] --- C
-    I[Dataset de eval] --> J[POST /api/v1/evaluations/run]
+    A[Operador ou integração] --> B[API key + rate limit]
+    B --> C[Guardrails de entrada]
+    C --> D[RAG híbrido]
+    D --> E[Provider LLM]
+    E --> F[Citações verificadas]
+    F -->|confiança suficiente| G[AUTO_SUGGESTED]
+    F -->|risco ou incerteza| H[PENDING_REVIEW]
+    H --> I[Aprovar / rejeitar / escalar]
+    D --- J[(PostgreSQL + pgvector)]
 ```
 
-Detalhes em [docs/architecture.md](docs/architecture.md) e providers em [docs/providers.md](docs/providers.md).
+![Detalhe da triagem: decisão, pipeline, trechos recuperados com scores vetor/BM25/rerank e citações verificadas](docs/images/02-detalhe-triagem.png)
 
-## Stack
+*Detalhe de uma triagem na console demonstrativa: categoria, prioridade, confiança, pipeline executado e trechos do RAG com scores e citações verificadas.*
 
-- **Java 21 + Spring Boot 3.4** (Web, Validation, Actuator, JDBC)
-- **PostgreSQL + pgvector** via Docker Compose (profile `postgres`); modo padrão em memória
-- **Provider de LLM abstraído**: mock determinístico (padrão, sem chave), adaptador OpenAI e ponto de extensão AWS Bedrock
-- **Embeddings locais** por feature hashing (384d) para rodar/testar sem custo; interface pronta para provider real
-- **Observabilidade**: Actuator health/metrics/Prometheus, logs estruturados `key=value` com `requestId`
-- **OpenAPI/Swagger UI**, testes JUnit 5 + MockMvc, CI no GitHub Actions
-- **Resiliência**: fila assíncrona com backpressure, retry com backoff e DLQ; idempotência por `Idempotency-Key`; rate limiting por IP; cache de retrieval
-- Script **Python** de ingestão como exemplo de integração via API
+## Capacidades implementadas
 
-## Como rodar
+- Java 21 e Spring Boot 3.4, API REST documentada com OpenAPI.
+- RAG em memória ou PostgreSQL/pgvector com full-text em português.
+- Chunking de até 800 caracteres e substituição completa em reingestão.
+- Reranking leve por diversidade documental.
+- Provider mock determinístico e adaptador OpenAI executável.
+- Guardrails de entrada e saída para padrões conhecidos de PII/segredos.
+- Citações verificadas; ausência ou citação desconhecida força revisão humana.
+- Revisão humana auditável com revisor, notas, timestamp e estado terminal protegido.
+- Fila assíncrona em memória com backpressure, retry, backoff e DLQ.
+- Idempotência com chave hasheada e TTL de 24 horas.
+- API keys separadas para operador e administrador.
+- Rate limiting, headers defensivos e `X-Request-Id` validado.
+- Actuator, métricas Prometheus e logs estruturados sem corpo do chamado.
+- Evals com dataset sintético rotulado.
+- Docker Compose com PostgreSQL/pgvector e segredos somente por ambiente.
 
-### Sem banco e sem chave (modo mock)
+## O que é mock ou limitação conhecida
+
+- O provider padrão é determinístico e baseado em regras; não mede qualidade de um LLM.
+- Embeddings locais usam feature hashing de 384 dimensões; não equivalem a embeddings semânticos reais.
+- AWS Bedrock é ponto de extensão documentado, não implementação executável.
+- A fila é em memória e não sobrevive a restart.
+- API key não substitui OAuth2/OIDC em produto multiusuário.
+- Não há isolamento por tenant nem autorização por recurso.
+- O dataset de eval é pequeno e sintético.
+- A verificação de citação confirma a origem citada, não prova semanticamente cada afirmação.
+
+Detalhes em [docs/scaling.md](docs/scaling.md).
+
+## Como rodar localmente
+
+### Demonstração sem banco e sem chave de LLM
+
+Requer Java 21.
 
 ```bash
 ./mvnw spring-boot:run
 ```
 
-A API sobe em `http://localhost:8080` com a base de conhecimento sintética carregada automaticamente. Swagger UI em `http://localhost:8080/swagger-ui.html`.
+A API sobe em `http://localhost:8080`, com base sintética e provider mock. Sem API keys configuradas, a autenticação fica desativada e um aviso é registrado: use esse modo apenas localmente.
 
-### Com PostgreSQL + pgvector
+Swagger UI: `http://localhost:8080/swagger-ui.html`
+
+### PostgreSQL + pgvector com autenticação
+
+Defina valores próprios no ambiente; não grave segredos no repositório.
 
 ```bash
+export POSTGRES_PASSWORD='<senha-local-forte>'
+export TRIAGE_OPERATOR_API_KEY='<chave-operador>'
+export TRIAGE_ADMIN_API_KEY='<chave-admin>'
 docker compose up --build
 ```
 
-Sobe o banco (`pgvector/pgvector:pg16`) e a aplicação com o profile `postgres` (schema criado automaticamente, busca vetorial com índice HNSW).
+O Compose publica aplicação e banco somente em `127.0.0.1` e exige API key por padrão.
 
-### Provider real (opcional)
+### Provider OpenAI opcional
 
 ```bash
-TRIAGE_LLM_PROVIDER=openai OPENAI_API_KEY=... ./mvnw spring-boot:run
+export TRIAGE_LLM_PROVIDER=openai
+export OPENAI_API_KEY='<defina-no-ambiente>'
+export OPENAI_MODEL='gpt-4o-mini'
+./mvnw spring-boot:run
 ```
 
-## Exemplos
+## Exemplos de uso
 
-Triar um chamado:
+Triagem síncrona:
 
 ```bash
 curl -s -X POST http://localhost:8080/api/v1/tickets/triage \
   -H 'Content-Type: application/json' \
-  -d '{"subject":"Esqueci minha senha","body":"Não consigo entrar na conta, como redefino a senha?","requesterEmail":"user@example.com"}'
+  -H 'X-API-Key: <chave-operador>' \
+  -H 'Idempotency-Key: demo-senha-001' \
+  -d '{
+    "subject": "Esqueci minha senha",
+    "body": "Não consigo entrar na conta. Como redefino a senha?",
+    "requesterEmail": "usuario@exemplo.com"
+  }'
 ```
-
-Resposta (resumo): categoria `ACCESS`, resposta sugerida citando `[kb-acesso-senha]`, confiança, flags de guardrail e `needsHumanReview`.
 
 Revisão humana:
 
 ```bash
 curl -s -X POST http://localhost:8080/api/v1/tickets/<ticketId>/review \
   -H 'Content-Type: application/json' \
-  -d '{"action":"APPROVE","reviewer":"atendente","finalResponse":"Resposta final..."}'
+  -H 'X-API-Key: <chave-operador>' \
+  -d '{
+    "action": "APPROVE",
+    "reviewer": "ana.suporte",
+    "finalResponse": "Resposta revisada para o solicitante.",
+    "notes": "Fonte conferida."
+  }'
 ```
 
-Ingerir documento na base e buscar:
+Ingestão na base de conhecimento, somente admin:
 
 ```bash
 curl -s -X POST http://localhost:8080/api/v1/knowledge/documents \
   -H 'Content-Type: application/json' \
-  -d '{"id":"kb-novo","title":"Novo artigo","content":"Conteúdo do artigo...","source":"help-center","category":"HOW_TO"}'
-
-curl -s 'http://localhost:8080/api/v1/knowledge/search?q=redefinir+senha&topK=4'
+  -H 'X-API-Key: <chave-admin>' \
+  -d '{
+    "id": "kb-exemplo",
+    "title": "Artigo de exemplo",
+    "content": "Conteúdo aprovado para responder chamados.",
+    "source": "help-center",
+    "category": "HOW_TO"
+  }'
 ```
 
-Rodar a avaliação:
+Avaliação offline, somente admin:
 
 ```bash
-curl -s -X POST http://localhost:8080/api/v1/evaluations/run
-# ou
-./scripts/run-eval.sh
+curl -s -X POST http://localhost:8080/api/v1/evaluations/run \
+  -H 'X-API-Key: <chave-admin>'
 ```
 
-Saúde e métricas: `GET /actuator/health`, `GET /actuator/prometheus`.
+## Casos de demonstração
+
+| Cenário | Comportamento esperado |
+|---|---|
+| Redefinição de senha | Recupera artigo de acesso, sugere resposta e cita a fonte |
+| Cobrança duplicada | Classifica como billing e tende a exigir revisão pela prioridade |
+| Sistema fora do ar | Prioridade crítica e `PENDING_REVIEW` |
+| CPF/e-mail/telefone no texto | Mascara antes do provider e da persistência do conteúdo |
+| Prompt injection | Sinaliza, limita confiança e força revisão |
+| Sem fonte suficiente | Não inventa grounding; encaminha para humano |
+| Retry com mesma `Idempotency-Key` | Retorna a resposta original dentro do TTL |
+| Falha repetida no job | Retry com backoff e envio à DLQ |
+
+![Revisão humana: fila de casos pendentes, resposta sugerida editável, revisor, notas e trilha de auditoria](docs/images/03-revisao-humana.png)
+
+*Revisão humana na console demonstrativa: aprovar, rejeitar ou escalar com revisor, notas e trilha de auditoria.*
+
+![Evals e observabilidade: métricas do dataset sintético rotulado e endpoints reais de health/métricas do backend](docs/images/04-evals-observabilidade.png)
+
+*Evals offline sobre dataset sintético pequeno (regressão, não desempenho de produção) e a observabilidade real do backend via Actuator/Prometheus.*
+
+## Endpoints principais
+
+| Método | Rota | Papel |
+|---|---|---|
+| `POST` | `/api/v1/tickets/triage` | operador |
+| `POST` | `/api/v1/tickets/triage/async` | operador |
+| `GET` | `/api/v1/tickets/{ticketId}` | operador |
+| `POST` | `/api/v1/tickets/{ticketId}/review` | operador |
+| `GET` | `/api/v1/jobs/{jobId}` | operador |
+| `GET` | `/api/v1/jobs/dlq` | admin |
+| `POST` | `/api/v1/knowledge/documents` | admin |
+| `GET` | `/api/v1/knowledge/search` | operador |
+| `POST` | `/api/v1/evaluations/run` | admin |
+| `GET` | `/actuator/health` | público |
+| `GET` | `/actuator/prometheus` | admin |
 
 ## Testes
 
@@ -113,62 +228,23 @@ Saúde e métricas: `GET /actuator/health`, `GET /actuator/prometheus`.
 ./mvnw test
 ```
 
-Cobrem guardrails (PII/injection), busca na base, pipeline de triagem (classificação com citação, escalonamento crítico, injection, revisão humana), avaliação e endpoints via MockMvc.
+A suíte cobre guardrails, RAG/chunking/reingestão, pipeline, citações, revisão auditável, evals, fila/DLQ, idempotência, rate limit e autenticação por papel. O resultado válido é o da execução local/CI correspondente ao commit publicado.
 
 ## Decisões técnicas
 
-- **Mock determinístico como padrão**: o projeto roda e é testável sem chave/custo, e o contrato (JSON estruturado + grounding com citações) é o mesmo esperado de um LLM real.
-- **Confiança calibrada**: combina a confiança do provider com o score de recuperação; injection derruba a confiança e força revisão humana.
-- **Human-in-the-loop por regra explícita**, não só por threshold: prioridade alta/crítica e ausência de contexto sempre escalam.
-- **Storage intercambiável**: memória (demo/teste) ou PostgreSQL/pgvector (persistência + busca vetorial) atrás das mesmas interfaces.
-- **PII mascarada antes do LLM** e corpo do chamado persistido já sanitizado.
+- **Monólito modular**: fronteiras claras sem custo prematuro de microsserviços.
+- **Mock como padrão**: demonstração reproduzível sem custo; provider real entra por configuração.
+- **Grounding verificável**: citações retornadas são apenas as presentes na resposta e pertencentes ao contexto recuperado.
+- **Human-in-the-loop conservador**: incerteza e risco vão para pessoa, não para automação silenciosa.
+- **Segurança proporcional**: API key por papel para serviço interno; OAuth2/tenancy são evolução explícita.
+- **Honestidade de escopo**: limitações ficam no README e em `docs/scaling.md`, não escondidas atrás de termos de produção.
 
-## Limitações (honestas)
+## Documentação
 
-- Embeddings locais por hashing são uma aproximação para demo/teste — não têm a qualidade semântica de um modelo de embeddings real.
-- O provider mock classifica por regras; serve para validar o pipeline, não para medir qualidade de um LLM.
-- O adaptador Bedrock é um ponto de extensão documentado (AWS SDK + IAM), não uma implementação executável neste repositório.
-- Sem autenticação/autorização na API, sem rate limiting e sem fila assíncrona — necessários antes de qualquer uso real.
-- Dataset de eval pequeno e sintético; em produção seria maior, versionado e com casos reais anonimizados.
-
-## Próximos passos
-
-- Embeddings reais (OpenAI/Bedrock Titan) + reranking dos trechos recuperados
-- Busca híbrida no pgvector (vetor + full-text) e avaliação de retrieval (recall@k, MRR)
-- Fila gerenciada (SQS/Kafka) substituindo a fila em memória, com workers stateless e webhook de retorno ao help desk
-- Autenticação (OAuth2/JWT), rate limiting e auditoria de revisões
-- Dashboard de qualidade: taxa de aprovação humana, confiança média, drift de categorias
-
-## Processamento assíncrono e resiliência
-
-Além da triagem síncrona, a API aceita trabalho assíncrono com fila, retry e DLQ:
-
-```bash
-# Enfileirar (202 Accepted)
-curl -s -X POST http://localhost:8080/api/v1/tickets/triage/async \
-  -H 'Content-Type: application/json' \
-  -d '{"subject":"Sistema fora do ar","body":"Urgente, ninguém consegue trabalhar."}'
-
-# Consultar o job e a DLQ
-curl -s http://localhost:8080/api/v1/jobs/<jobId>
-curl -s http://localhost:8080/api/v1/jobs/dlq
-```
-
-Retries do cliente são seguros com idempotência:
-
-```bash
-curl -s -X POST http://localhost:8080/api/v1/tickets/triage \
-  -H 'Content-Type: application/json' \
-  -H 'Idempotency-Key: pedido-123' \
-  -d '{"subject":"Esqueci minha senha","body":"Como redefino a senha?"}'
-```
-
-Trade-offs, limites atuais e plano de escala (SQS/Kafka, Redis, tracing, autenticação) em [docs/scaling.md](docs/scaling.md).
-
-## Scripts
-
-- `scripts/seed_knowledge.py` — ingestão de documento via API (Python, somente stdlib)
-- `scripts/run-eval.sh` — roda a avaliação e resume as métricas
+- [Arquitetura](docs/architecture.md)
+- [Providers de LLM](docs/providers.md)
+- [Escala, limites e trade-offs](docs/scaling.md)
+- [Guia de uso](docs/user-guide.md) — roteiro de demonstração, cenários e interpretação das decisões.
 
 ## Licença
 

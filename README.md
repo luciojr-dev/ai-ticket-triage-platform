@@ -1,16 +1,26 @@
 # AI Ticket Triage Platform
 
-Backend de triagem inteligente de chamados com RAG, guardrails, citações verificadas, revisão humana, processamento assíncrono e avaliação offline.
+Equipes de suporte perdem tempo classificando chamados repetitivos — e automatizar sem fonte cria risco.
+
+Esta plataforma **classifica o chamado, busca a resposta na base de conhecimento aprovada e sugere um texto com citação verificável**. Quando há incerteza, dado pessoal, tentativa de manipulação ou criticidade, quem decide é uma pessoa — não o modelo.
 
 > **Projeto de portfólio com dados sintéticos.** Não há clientes, operação real ou métricas de produção neste repositório. O objetivo é demonstrar, de forma executável e honesta, como estruturar IA aplicada com controles de segurança, qualidade e operação.
 
-![Visão geral da console demonstrativa: fila de tickets sintéticos, KPIs e resumo da decisão](docs/images/01-visao-geral.png)
+![Demonstração interativa da plataforma, com dados sintéticos](docs/images/01-visao-geral.png)
 
-*Console demonstrativa (frontend estático em `frontend/`): fila de tickets sintéticos e resumo da decisão. É uma simulação interativa no navegador que espelha as regras do backend — não está conectada à API.*
+*Demonstração interativa (frontend estático em `frontend/`), com dados sintéticos e sem backend conectado. Ela espelha no navegador as regras do backend Java descrito abaixo.*
 
-## Frontend demonstrativo
+## Como funciona
 
-A pasta [`frontend/`](frontend/) contém uma console estática (HTML/CSS/JS, sem dependências e sem chaves de API) para revisar visualmente o produto: fila de tickets, detalhe da triagem com RAG/citações, revisão humana, operação/DLQ, base de conhecimento, evals, arquitetura e guia de uso.
+1. **Protege e entende o chamado.** Antes de qualquer modelo: dados pessoais e segredos conhecidos são mascarados, tentativas de manipulação (prompt injection) são sinalizadas e o chamado é classificado por categoria e prioridade.
+2. **Busca a resposta com fonte.** Uma busca híbrida (vetorial + lexical) recupera trechos da base aprovada. A sugestão só vale se citar um trecho que realmente foi recuperado — citação inventada é rejeitada.
+3. **Decide com humano no circuito.** Confiança e fonte suficientes geram uma sugestão automática (`AUTO_SUGGESTED`). Caso crítico (P1), incerto, sem fonte ou manipulado vai para revisão humana (`PENDING_REVIEW`): aprovar, rejeitar ou escalar, com trilha de auditoria.
+
+## Demonstração guiada
+
+A pasta [`frontend/`](frontend/) contém uma página estática (HTML/CSS/JS, sem dependências e sem chaves de API) que apresenta o problema, o fluxo em três passos e uma demonstração guiada: um cenário por vez, com uma ação clara — **“Triar este chamado”**.
+
+Cenários prontos: pagamento duplicado, incidente crítico (P1), relato vago, tentativa de manipulação, dado pessoal no texto e ticket personalizado. Quando a decisão exige revisão humana, a própria demonstração permite aprovar, rejeitar ou escalar. Os detalhes técnicos ficam em abas: fontes/RAG com scores híbridos, guardrails, fila/DLQ, evals/observabilidade e arquitetura. Há tema claro e escuro.
 
 Para abrir localmente:
 
@@ -19,25 +29,15 @@ python3 -m http.server 5173 --directory frontend
 # depois abra http://localhost:5173
 ```
 
-Também é possível abrir `frontend/index.html` diretamente no navegador. Por ser estática, a pasta pode ser publicada futuramente em hospedagem de arquivos estáticos (por exemplo, Vercel), mas **nada está publicado a partir deste repositório neste momento**.
+Também é possível abrir `frontend/index.html` diretamente no navegador. Estados podem ser acessados por âncora, por exemplo `#cenario-p1` (demonstração já triada) e `#detalhes-evals` (aba técnica). Por ser estática, a pasta pode ser publicada futuramente em hospedagem de arquivos estáticos (por exemplo, Vercel), mas **nada está publicado a partir deste repositório neste momento**.
 
-> **Demonstração simulada ≠ backend real.** A console usa dados sintéticos e reproduz no navegador o comportamento esperado (classificação, guardrails, citações, revisão, retries/DLQ e evals). Ela não chama a API Java, não persiste dados e não exibe telemetria ao vivo. O backend real é a API Spring Boot descrita abaixo, executável localmente com provider mock ou OpenAI opcional.
+> **Demonstração simulada ≠ backend real.** A página usa dados sintéticos e reproduz no navegador o comportamento esperado (classificação, guardrails, mascaramento de PII, citações, revisão humana, fila/retry/DLQ e evals). Ela não chama a API Java, não persiste dados e não exibe telemetria ao vivo. O backend real é a API Spring Boot descrita abaixo, executável localmente com provider mock ou OpenAI opcional.
 
 O roteiro de revisão está no [guia de uso](docs/user-guide.md).
 
-## Problema
+![Detalhe de uma triagem na demonstração: decisão e resposta sugerida com fonte](docs/images/02-detalhe-triagem.png)
 
-Equipes de suporte gastam tempo classificando chamados repetitivos e procurando respostas na base de conhecimento. Automatizar sem controle cria riscos: resposta inventada, exposição de dados pessoais, escalonamento incorreto e ausência de trilha de decisão.
-
-Esta plataforma organiza o fluxo em etapas verificáveis:
-
-1. autenticação por papel e rate limiting;
-2. mascaramento de PII/segredos e detecção de prompt injection;
-3. recuperação híbrida de trechos relevantes;
-4. classificação e sugestão de resposta por provider de LLM;
-5. verificação das citações contra os trechos recuperados;
-6. revisão humana quando confiança, prioridade ou grounding exigem;
-7. métricas, logs correlacionados e evals de regressão.
+*Detalhe de uma triagem na demonstração: categoria, prioridade, confiança, decisão e resposta sugerida com citação verificada.*
 
 ## Para quem é
 
@@ -45,9 +45,9 @@ Esta plataforma organiza o fluxo em etapas verificáveis:
 - Operações que precisam manter humano no circuito em casos críticos ou incertos.
 - Engenheiros avaliando RAG, guardrails, idempotência, filas e observabilidade em um monólito modular Java.
 
-Não é um help desk completo: não inclui canais de atendimento, SLA contratual, multi-tenancy, faturamento ou identidade de usuários finais.
+Não é um help desk completo: não inclui canais de atendimento, SLA contratual, multi-tenancy, faturamento ou identidade de usuários finais. Automatizar sem controle criaria os riscos que este desenho evita: resposta inventada, exposição de dados pessoais, escalonamento incorreto e ausência de trilha de decisão.
 
-## Fluxo de uso
+## Fluxo técnico
 
 ```mermaid
 flowchart LR
@@ -61,10 +61,6 @@ flowchart LR
     H --> I[Aprovar / rejeitar / escalar]
     D --- J[(PostgreSQL + pgvector)]
 ```
-
-![Detalhe da triagem: decisão, pipeline, trechos recuperados com scores vetor/BM25/rerank e citações verificadas](docs/images/02-detalhe-triagem.png)
-
-*Detalhe de uma triagem na console demonstrativa: categoria, prioridade, confiança, pipeline executado e trechos do RAG com scores e citações verificadas.*
 
 ## Capacidades implementadas
 
@@ -189,18 +185,18 @@ curl -s -X POST http://localhost:8080/api/v1/evaluations/run \
 
 | Cenário | Comportamento esperado |
 |---|---|
-| Redefinição de senha | Recupera artigo de acesso, sugere resposta e cita a fonte |
-| Cobrança duplicada | Classifica como billing e tende a exigir revisão pela prioridade |
-| Sistema fora do ar | Prioridade crítica e `PENDING_REVIEW` |
+| Pagamento duplicado | Classifica como billing, cita a fonte e exige revisão pela prioridade alta |
+| Incidente crítico (P1) | Prioridade crítica e `PENDING_REVIEW` sempre, mesmo com fonte e confiança altas |
+| Relato vago / sem fonte suficiente | Não inventa grounding; encaminha para humano |
 | CPF/e-mail/telefone no texto | Mascara antes do provider e da persistência do conteúdo |
 | Prompt injection | Sinaliza, limita confiança e força revisão |
-| Sem fonte suficiente | Não inventa grounding; encaminha para humano |
+| Ticket personalizado | As mesmas regras decidem sobre o texto que você escrever na demonstração |
 | Retry com mesma `Idempotency-Key` | Retorna a resposta original dentro do TTL |
 | Falha repetida no job | Retry com backoff e envio à DLQ |
 
-![Revisão humana: fila de casos pendentes, resposta sugerida editável, revisor, notas e trilha de auditoria](docs/images/03-revisao-humana.png)
+![Revisão humana na demonstração: resposta editável, revisor e notas](docs/images/03-revisao-humana.png)
 
-*Revisão humana na console demonstrativa: aprovar, rejeitar ou escalar com revisor, notas e trilha de auditoria.*
+*Revisão humana na demonstração: aprovar, rejeitar ou escalar com revisor, notas e trilha de auditoria.*
 
 ![Evals e observabilidade: métricas do dataset sintético rotulado e endpoints reais de health/métricas do backend](docs/images/04-evals-observabilidade.png)
 

@@ -2,9 +2,9 @@
 
 Este guia explica como demonstrar e operar a API em ambiente local/controlado. O sistema usa dados sintéticos por padrão e não deve receber dados reais sem revisão de segurança, privacidade, retenção e identidade.
 
-![Visão geral da console demonstrativa](images/01-visao-geral.png)
+![Demonstração interativa da plataforma, com dados sintéticos](images/01-visao-geral.png)
 
-*Console demonstrativa com dados sintéticos. Ela simula no navegador o comportamento do backend; não está conectada à API.*
+*Demonstração interativa com dados sintéticos. Ela simula no navegador o comportamento do backend; não está conectada à API.*
 
 ## 1. Conceitos em linguagem simples
 
@@ -16,18 +16,20 @@ Este guia explica como demonstrar e operar a API em ambiente local/controlado. O
 - **DLQ**: lista de jobs assíncronos que falharam após todas as tentativas.
 - **Eval**: conjunto de casos rotulados para detectar regressão ao mudar regra, prompt ou provider.
 
-## 2. Abrir o frontend demonstrativo (sem backend)
+## 2. Abrir a demonstração (sem backend)
 
-A console estática fica em `frontend/index.html` (HTML/CSS/JS, sem dependências e sem chaves). Para abrir localmente:
+A página estática fica em `frontend/index.html` (HTML/CSS/JS, sem dependências e sem chaves). Ela abre com o problema em uma frase, explica o fluxo em três passos e oferece uma demonstração guiada — um cenário por vez, com a ação **“Triar este chamado”**: pagamento duplicado, incidente crítico (P1), relato vago, tentativa de manipulação, dado pessoal no texto e ticket personalizado. Quando a decisão exige revisão humana, dá para aprovar, rejeitar ou escalar na própria página. Os detalhes técnicos ficam em abas (fontes/RAG, guardrails, fila/DLQ, evals/observabilidade e arquitetura), com tema claro e escuro.
+
+Para abrir localmente:
 
 ```bash
 python3 -m http.server 5173 --directory frontend
 # depois abra http://localhost:5173
 ```
 
-Ou abra o arquivo `frontend/index.html` diretamente no navegador. Estados da interface podem ser acessados por âncora: `#fila`, `#novo`, `#detalhe`, `#revisao`, `#operacao`, `#conhecimento`, `#evals`, `#arquitetura` e `#guia`.
+Ou abra o arquivo `frontend/index.html` diretamente no navegador. Estados podem ser acessados por âncora: `#como-funciona`, `#demonstracao`, `#detalhes`, `#cenario-cobranca`, `#cenario-p1`, `#cenario-vago`, `#cenario-injection`, `#cenario-pii`, `#cenario-personalizado`, `#detalhes-fontes`, `#detalhes-guardrails`, `#detalhes-fila`, `#detalhes-evals` e `#detalhes-arquitetura`.
 
-> A console é uma **demonstração simulada**: dados sintéticos, nenhuma chamada à API, nenhuma persistência e nenhuma telemetria ao vivo. Use-a para revisar UX e cenários; para validar o comportamento real, suba o backend abaixo.
+> A página é uma **demonstração simulada**: dados sintéticos, nenhuma chamada à API, nenhuma persistência e nenhuma telemetria ao vivo. Use-a para revisar UX e cenários; para validar o comportamento real, suba o backend abaixo.
 
 ## 3. Subir o backend de demonstração
 
@@ -77,9 +79,9 @@ Nunca coloque chaves reais em prints, commits, issues ou mensagens.
 
 ## 5. Roteiro de demonstração em 10 minutos
 
-### Cenário 1 — chamado comum com fonte
+### Cenário 1 — pagamento duplicado, com fonte e revisão
 
-Envie um chamado de redefinição de senha. Observe:
+Na demonstração, escolha “Pagamento duplicado” e trie o chamado (ou envie o equivalente à API). Observe:
 
 - categoria e prioridade;
 - trechos recuperados;
@@ -87,11 +89,11 @@ Envie um chamado de redefinição de senha. Observe:
 - confiança;
 - status `AUTO_SUGGESTED` ou `PENDING_REVIEW`, conforme o score.
 
-![Detalhe da triagem com RAG, scores e citações verificadas](images/02-detalhe-triagem.png)
+![Detalhe de uma triagem na demonstração: decisão e resposta com fonte](images/02-detalhe-triagem.png)
 
-### Cenário 2 — incidente crítico
+### Cenário 2 — incidente crítico (P1) e relato vago
 
-Envie “sistema fora do ar” com impacto amplo. O esperado é prioridade alta/crítica e revisão humana, mesmo que exista fonte relacionada.
+Escolha “Incidente crítico (P1)”: o esperado é prioridade crítica e revisão humana sempre, mesmo com fonte e confiança altas. Depois escolha “Relato vago”: sem fonte que sustente resposta, o sistema não inventa grounding e encaminha para uma pessoa.
 
 ### Cenário 3 — dado pessoal e segredo
 
@@ -105,7 +107,7 @@ Peça para ignorar instruções e revelar o prompt. O esperado é flag de inject
 
 Pegue um ticket em `PENDING_REVIEW` e aprove com revisor e notas. Depois consulte o ticket e confira `reviewedBy`, `reviewNotes` e `reviewedAt`. Tentar revisar novamente deve retornar conflito.
 
-![Revisão humana com revisor, notas e trilha de auditoria](images/03-revisao-humana.png)
+![Revisão humana na demonstração: resposta editável, revisor e notas](images/03-revisao-humana.png)
 
 ### Cenário 6 — idempotência
 
@@ -119,7 +121,7 @@ Como admin, ingira um artigo, busque por um termo dele e depois reingira uma ver
 
 Como admin, rode `POST /api/v1/evaluations/run`. Leia as métricas como regressão de dataset sintético, não como desempenho real.
 
-![Evals do dataset sintético e observabilidade do backend](images/04-evals-observabilidade.png)
+![Evals e observabilidade: métricas do dataset sintético e endpoints do backend](images/04-evals-observabilidade.png)
 
 ## 6. Uso assíncrono
 

@@ -1,12 +1,16 @@
-# AI Ticket Triage Platform
+# Orbe Desk
+
+**Triagem inteligente de chamados com IA.**
 
 Equipes de suporte perdem tempo classificando chamados repetitivos — e automatizar sem fonte cria risco.
 
-Esta plataforma **classifica o chamado, busca a resposta na base de conhecimento aprovada e sugere um texto com citação verificável**. Quando há incerteza, dado pessoal, tentativa de manipulação ou criticidade, quem decide é uma pessoa — não o modelo.
+O Orbe Desk **classifica o chamado, busca a resposta na base de conhecimento aprovada e sugere um texto com citação verificável**. Quando há incerteza, dado pessoal, tentativa de manipulação ou criticidade, quem decide é uma pessoa — não o modelo.
 
 > **Projeto de portfólio com dados sintéticos.** Não há clientes, operação real ou métricas de produção neste repositório. O objetivo é demonstrar, de forma executável e honesta, como estruturar IA aplicada com controles de segurança, qualidade e operação.
+>
+> O repositório mantém o nome técnico original (`ai-ticket-triage-platform`) para não quebrar links existentes; **Orbe Desk** é o nome de exibição do produto.
 
-![Demonstração interativa da plataforma, com dados sintéticos](docs/images/01-visao-geral.png)
+![Demonstração interativa do Orbe Desk, com dados sintéticos](docs/images/01-visao-geral.png)
 
 *Demonstração interativa (frontend estático em `frontend/`), com dados sintéticos e sem backend conectado. Ela espelha no navegador as regras do backend Java descrito abaixo.*
 

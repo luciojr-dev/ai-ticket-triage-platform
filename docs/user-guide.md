@@ -1,8 +1,8 @@
-# Guia de uso — AI Ticket Triage Platform
+# Guia de uso — Orbe Desk
 
-Este guia explica como demonstrar e operar a API em ambiente local/controlado. O sistema usa dados sintéticos por padrão e não deve receber dados reais sem revisão de segurança, privacidade, retenção e identidade.
+**Orbe Desk — triagem inteligente de chamados com IA.** Este guia explica como demonstrar e operar a API em ambiente local/controlado. O repositório mantém o nome técnico original (`ai-ticket-triage-platform`) para não quebrar links existentes. O sistema usa dados sintéticos por padrão e não deve receber dados reais sem revisão de segurança, privacidade, retenção e identidade.
 
-![Demonstração interativa da plataforma, com dados sintéticos](images/01-visao-geral.png)
+![Demonstração interativa do Orbe Desk, com dados sintéticos](images/01-visao-geral.png)
 
 *Demonstração interativa com dados sintéticos. Ela simula no navegador o comportamento do backend; não está conectada à API.*
 
